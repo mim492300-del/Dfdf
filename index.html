@@ -65,12 +65,38 @@ nav svg.fill{fill:currentColor;stroke:none}
 .fb{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);width:22px;height:22px;border-radius:50%;background:#fe2c55;color:#fff;font-size:18px;line-height:22px;text-align:center;font-weight:700}
 #snd{position:absolute;top:calc(max(env(safe-area-inset-top,0px),30px) + 44px);left:12px;z-index:5;background:#000a;padding:6px 10px;border-radius:12px;font-size:13px}
 #find{position:absolute;top:calc(max(env(safe-area-inset-top,0px),30px) + 44px);right:12px;z-index:5;background:#fe2c55;color:#fff;border:0;border-radius:18px;padding:9px 14px;font-weight:600}
+.dmbar{display:flex;gap:8px;padding:12px 16px;border-bottom:1px solid #151515;position:sticky;top:0;background:#000;z-index:2}
+.dmbar input{flex:1;min-width:0;padding:11px 14px;border-radius:20px;border:0;background:#2a2a2a;color:#fff;font-size:16px}
+.dmbar button{padding:10px 16px;border:0;border-radius:20px;background:#fe2c55;color:#fff;font-weight:600}
+.sec{padding:14px 16px 6px;color:#888;font-size:13px;font-weight:600;text-transform:uppercase}
+#dml .empty,#ial .empty{height:auto;padding:24px}
+.row.chat{cursor:pointer}
+.row .pv{color:#aaa;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw}
+.cnt{background:#fe2c55;color:#fff;border-radius:10px;min-width:20px;height:20px;line-height:20px;font-size:12px;text-align:center;font-weight:700;padding:0 5px}
+#chatv{display:flex;flex-direction:column;overflow:hidden}
+#chatv .ch button{min-width:40px}
+#cmsgs{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:12px}
+#cmsgs .empty{height:auto;margin:auto}
+.bub{max-width:78%;padding:8px 12px;border-radius:16px;background:#2a2a2a;align-self:flex-start;word-break:break-word;white-space:pre-wrap}
+.bub.me{background:#fe2c55;align-self:flex-end}
+#cmf{display:flex;gap:8px;padding:10px 12px 10px;border-top:1px solid #2a2a2a}
+#cmi{flex:1;min-width:0;padding:11px;border-radius:20px;border:0;background:#2a2a2a;color:#fff;font-size:16px}
+#cms{padding:10px 16px;border:0;border-radius:20px;background:#fe2c55;color:#fff;font-weight:600}
 </style>
 </head>
 <body>
 <main id="main">
   <div id="feedv" class="view" style="overflow:hidden"><div id="feed"></div><div id="top"><button data-m="friends">Подписки</button><button data-m="home" class="act">Рекомендации</button></div><div id="snd" hidden>🔇 Нажми на видео, чтобы включить звук</div><button id="find" hidden>Найти людей</button></div>
-  <div id="inboxv" class="view" hidden></div>
+  <div id="inboxv" class="view" hidden>
+    <div class="dmbar"><input id="dmnick" placeholder="Введи ник пользователя" maxlength="40" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"><button id="dmgo">Написать</button></div>
+    <div class="sec">Сообщения</div><div id="dml"></div>
+    <div class="sec">Активность</div><div id="ial"></div>
+  </div>
+  <div id="chatv" class="view" hidden>
+    <div class="ch"><button id="chb">‹</button><b id="cht"></b><span style="min-width:40px"></span></div>
+    <div id="cmsgs"></div>
+    <div id="cmf"><input id="cmi" placeholder="Сообщение…" maxlength="1000" autocomplete="off"><button id="cms">Отправить</button></div>
+  </div>
   <div id="mev" class="view" hidden></div>
   <div id="peoplev" class="view" hidden></div>
 </main>
@@ -171,7 +197,8 @@ function setTab(t) {
   if (t === 'add') return $('file').click();
   tab = t;
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('act', b.dataset.t === t));
-  ['feedv', 'inboxv', 'mev', 'peoplev'].forEach((v) => $(v).hidden = true);
+  stopChat();
+  ['feedv', 'inboxv', 'mev', 'peoplev', 'chatv'].forEach((v) => $(v).hidden = true);
   if (t === 'home') { $('feedv').hidden = false; setMode(me ? mode : 'home'); }
   if (t === 'friends') { $('peoplev').hidden = false; loadPeople(); }
   if (t === 'inbox') { $('inboxv').hidden = false; loadInbox(); }
@@ -295,18 +322,81 @@ $('file').onchange = async () => {
 
 // ----- входящие -----
 async function loadInbox() {
-  const v = $('inboxv'); v.textContent = '';
+  const dml = $('dml'), ial = $('ial'); dml.textContent = ''; ial.textContent = '';
+  const empty = (box, t) => { const e = document.createElement('div'); e.className = 'empty'; e.textContent = t; box.appendChild(e); };
   try {
-    const d = await api('/api/inbox'); await refreshMe();
-    if (!d.items.length) { v.innerHTML = '<div class="empty">Пока ничего нового</div>'; return; }
+    const [d, c] = await Promise.all([api('/api/inbox'), api('/api/dm')]); await refreshMe();
+    if (!c.chats.length) empty(dml, 'Чатов пока нет. Введи ник выше и напиши первым');
+    c.chats.forEach((x) => {
+      const r = document.createElement('div'); r.className = 'row chat';
+      const t = document.createElement('div'); t.className = 't';
+      const n = document.createElement('b'); n.textContent = '@' + x.username;
+      const p = document.createElement('div'); p.className = 'pv'; p.textContent = (x.mine ? 'Вы: ' : '') + x.text;
+      t.append(n, p); r.append(av(x.username, x.has_avatar), t);
+      if (x.unread) { const k = document.createElement('span'); k.className = 'cnt'; k.textContent = x.unread; r.appendChild(k); }
+      r.onclick = () => openChat(x.username); dml.appendChild(r);
+    });
+    if (!d.items.length) empty(ial, 'Пока ничего нового');
     d.items.forEach((x) => {
       const r = document.createElement('div'); r.className = 'row';
       const t = document.createElement('div'); t.className = 't';
       t.textContent = x.type === 'like' ? '@' + x.username + ' поставил(а) лайк твоему видео' : '@' + x.username + ': ' + x.text;
-      r.append(av(x.username, false), t); v.appendChild(r);
+      r.append(av(x.username, false), t); ial.appendChild(r);
     });
   } catch (e) { toast(e.message); }
 }
+
+// ----- личные сообщения -----
+let chat = null, chatTimer = null;
+function addMsgs(list) {
+  const box = $('cmsgs'); let added = false;
+  list.forEach((m) => {
+    if (chat.ids.has(m.id)) return;
+    chat.ids.add(m.id); chat.last = Math.max(chat.last, m.id);
+    const e = box.querySelector('.empty'); if (e) e.remove();
+    const b = document.createElement('div'); b.className = 'bub' + (m.mine ? ' me' : ''); b.textContent = m.text;
+    box.appendChild(b); added = true;
+  });
+  if (!box.children.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Напиши первое сообщение'; box.appendChild(e); }
+  if (added) box.scrollTop = box.scrollHeight;
+  return added;
+}
+async function openChat(name) {
+  name = String(name || '').trim().replace(/^@/, '');
+  if (!name) return toast('Введи ник пользователя');
+  try {
+    const d = await api('/api/dm/' + encodeURIComponent(name));
+    stopChat();
+    chat = { username: d.user.username, last: 0, ids: new Set() };
+    ['feedv', 'inboxv', 'mev', 'peoplev'].forEach((v) => $(v).hidden = true);
+    $('chatv').hidden = false; $('cht').textContent = '@' + d.user.username; $('cmsgs').textContent = '';
+    addMsgs(d.messages); refreshMe();
+    chatTimer = setInterval(pollChat, 3000);
+  } catch (e) { toast(e.message); }
+}
+function stopChat() { clearInterval(chatTimer); chatTimer = null; chat = null; }
+async function pollChat() {
+  if (!chat || $('chatv').hidden || document.hidden) return;
+  const my = chat;
+  try {
+    const d = await api('/api/dm/' + encodeURIComponent(my.username) + '?after=' + my.last);
+    if (chat !== my) return;
+    if (addMsgs(d.messages)) refreshMe();
+  } catch (e) { /* пропускаем, попробуем снова */ }
+}
+async function sendDm() {
+  const t = $('cmi').value.trim(); if (!t || !chat) return;
+  const my = chat; $('cmi').value = '';
+  try {
+    const d = await api('/api/dm/' + encodeURIComponent(my.username), { method: 'POST', json: { text: t } });
+    if (chat === my) addMsgs([d]);
+  } catch (e) { toast(e.message); $('cmi').value = t; }
+}
+$('dmgo').onclick = () => openChat($('dmnick').value);
+$('dmnick').onkeydown = (e) => { if (e.key === 'Enter') openChat($('dmnick').value); };
+$('chb').onclick = () => setTab('inbox');
+$('cms').onclick = sendDm;
+$('cmi').onkeydown = (e) => { if (e.key === 'Enter') sendDm(); };
 
 // ----- профиль -----
 async function loadMe() {

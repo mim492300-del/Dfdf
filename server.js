@@ -45,6 +45,16 @@ CREATE TABLE IF NOT EXISTS comments(
   text TEXT NOT NULL,
   created_at BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS messages(
+  id SERIAL PRIMARY KEY,
+  from_id INT NOT NULL,
+  to_id INT NOT NULL,
+  text TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  is_read BOOLEAN NOT NULL DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS messages_to_idx ON messages(to_id, is_read);
+CREATE INDEX IF NOT EXISTS messages_pair_idx ON messages(from_id, to_id);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar BYTEA;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_mime TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS inbox_seen BIGINT NOT NULL DEFAULT 0;
@@ -198,7 +208,8 @@ app.get('/api/me', auth(true), wrap(async (req, res) => {
   if (!me) return res.status(401).json({ error: 'Нужно войти' });
   const n = (await q(`SELECT
     (SELECT COUNT(*) FROM comments c JOIN videos v ON v.id = c.video_id WHERE v.user_id = $1 AND c.user_id <> $1 AND c.created_at > $2)::int +
-    (SELECT COUNT(*) FROM likes l JOIN videos v ON v.id = l.video_id WHERE v.user_id = $1 AND l.user_id <> $1 AND l.created_at > $2)::int AS n`,
+    (SELECT COUNT(*) FROM likes l JOIN videos v ON v.id = l.video_id WHERE v.user_id = $1 AND l.user_id <> $1 AND l.created_at > $2)::int +
+    (SELECT COUNT(*) FROM messages WHERE to_id = $1 AND NOT is_read)::int AS n`,
     [req.user.id, me.inbox_seen])).rows[0].n;
   res.json({ username: me.username, has_avatar: me.has_avatar, unread: n });
 }));
@@ -215,6 +226,47 @@ app.get('/api/inbox', auth(true), wrap(async (req, res) => {
   ) x ORDER BY t DESC LIMIT 50`, [req.user.id]);
   await q('UPDATE users SET inbox_seen = $2 WHERE id = $1', [req.user.id, Date.now()]);
   res.json({ items: r.rows });
+}));
+
+// --- Личные сообщения (чат по нику) ---
+const findUser = async (name) => (await q(
+  'SELECT id, username, (avatar IS NOT NULL) AS has_avatar FROM users WHERE lower(username) = lower($1)',
+  [String(name || '').trim().replace(/^@/, '').slice(0, 40)])).rows[0];
+
+app.get('/api/dm', auth(true), wrap(async (req, res) => {
+  const r = await q(`SELECT u.username, (u.avatar IS NOT NULL) AS has_avatar, m.text, m.created_at, (m.from_id = $1) AS mine,
+    (SELECT COUNT(*) FROM messages x WHERE x.from_id = u.id AND x.to_id = $1 AND NOT x.is_read)::int AS unread
+    FROM (SELECT DISTINCT ON (CASE WHEN from_id = $1 THEN to_id ELSE from_id END) *,
+            CASE WHEN from_id = $1 THEN to_id ELSE from_id END AS peer
+          FROM messages WHERE from_id = $1 OR to_id = $1
+          ORDER BY CASE WHEN from_id = $1 THEN to_id ELSE from_id END, id DESC) m
+    JOIN users u ON u.id = m.peer ORDER BY m.id DESC LIMIT 50`, [req.user.id]);
+  res.json({ chats: r.rows });
+}));
+
+app.get('/api/dm/:username', auth(true), wrap(async (req, res) => {
+  const p = await findUser(req.params.username);
+  if (!p) return res.status(404).json({ error: 'Пользователь с таким ником не найден' });
+  if (p.id === req.user.id) return res.status(400).json({ error: 'Это твой ник. Введи ник другого человека' });
+  const after = parseInt(req.query.after) || 0;
+  const r = await q(`SELECT * FROM (
+      SELECT id, text, created_at, (from_id = $1) AS mine FROM messages
+      WHERE id > $3 AND ((from_id = $1 AND to_id = $2) OR (from_id = $2 AND to_id = $1))
+      ORDER BY id DESC LIMIT 100) t ORDER BY id`, [req.user.id, p.id, after]);
+  await q('UPDATE messages SET is_read = true WHERE to_id = $1 AND from_id = $2 AND NOT is_read', [req.user.id, p.id]);
+  res.json({ user: { username: p.username, has_avatar: p.has_avatar }, messages: r.rows });
+}));
+
+app.post('/api/dm/:username', auth(true), wrap(async (req, res) => {
+  const p = await findUser(req.params.username);
+  if (!p) return res.status(404).json({ error: 'Пользователь с таким ником не найден' });
+  if (p.id === req.user.id) return res.status(400).json({ error: 'Нельзя писать самому себе' });
+  const text = String((req.body || {}).text || '').trim().slice(0, 1000);
+  if (!text) return res.status(400).json({ error: 'Пустое сообщение' });
+  const now = Date.now();
+  const r = await q('INSERT INTO messages(from_id, to_id, text, created_at) VALUES($1,$2,$3,$4) RETURNING id',
+    [req.user.id, p.id, text, now]);
+  res.json({ id: r.rows[0].id, text, created_at: now, mine: true });
 }));
 
 // --- Люди и подписки (друзья) ---

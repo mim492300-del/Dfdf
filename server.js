@@ -246,7 +246,7 @@ app.post('/api/videos/:id/like', auth(true), wrap(async (req, res) => {
 
 // --- Комментарии ---
 app.get('/api/videos/:id/comments', wrap(async (req, res) => {
-  const r = await q(`SELECT c.id, c.text, u.username FROM comments c
+  const r = await q(`SELECT c.id, c.text, u.username, (u.avatar IS NOT NULL) AS has_avatar FROM comments c
     JOIN users u ON u.id = c.user_id WHERE c.video_id = $1 ORDER BY c.id DESC LIMIT 100`, [req.params.id]);
   res.json({ comments: r.rows });
 }));

@@ -43,6 +43,14 @@ nav svg.fill{fill:currentColor;stroke:none}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
 .grid video{width:100%;aspect-ratio:9/16;object-fit:cover;background:#111}
 .ph{display:flex;flex-direction:column;align-items:center;gap:8px;padding:24px 16px}
+#cp{position:fixed;left:0;right:0;bottom:0;height:65%;background:#161616;z-index:9;border-radius:16px 16px 0 0;display:flex;flex-direction:column}
+.ch{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid #2a2a2a}
+.ch button{background:none;border:0;color:#fff;font-size:22px}
+#cl{flex:1;overflow-y:auto}
+#cl .empty{height:auto;padding:40px 24px}
+#cf{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid #2a2a2a}
+#ci{flex:1;min-width:0;padding:11px;border-radius:20px;border:0;background:#2a2a2a;color:#fff;font-size:16px}
+#cs{padding:10px 16px;border:0;border-radius:20px;background:#fe2c55;color:#fff;font-weight:600}
 #find{position:absolute;top:12px;right:12px;z-index:5;background:#fe2c55;color:#fff;border:0;border-radius:18px;padding:9px 14px;font-weight:600}
 </style>
 </head>
@@ -60,6 +68,11 @@ nav svg.fill{fill:currentColor;stroke:none}
   <button data-t="inbox"><svg viewBox="0 0 24 24"><path d="M4 4h16v12H11l-4 4v-4H4z"/><path d="M9 10h6"/></svg>Входящие<span class="badge" id="badge" hidden></span></button>
   <button data-t="me"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/></svg>Профиль</button>
 </nav>
+<div id="cp" hidden>
+  <div class="ch"><b>Комментарии</b><button id="cx">✕</button></div>
+  <div id="cl"></div>
+  <div id="cf"><input id="ci" placeholder="Добавь комментарий…" maxlength="300"><button id="cs">Отправить</button></div>
+</div>
 <div id="toast" hidden></div>
 <input id="file" type="file" accept="video/*" hidden>
 <input id="pf" type="file" accept="image/*" hidden>
@@ -176,12 +189,7 @@ function card(x) {
     try { const d = await api('/api/videos/' + x.id + '/like', { method: 'POST' }); x.liked = d.liked; x.likes = d.likes; setL(); } catch (e) { toast(e.message); }
   };
   const cm = document.createElement('button'); cm.innerHTML = '💬<small></small>'; cm.querySelector('small').textContent = x.comments;
-  cm.onclick = async () => {
-    const d = await api('/api/videos/' + x.id + '/comments');
-    const t2 = prompt((d.comments.slice(0, 10).map((k) => k.username + ': ' + k.text).join('\n') || 'Комментариев пока нет') + '\n\nТвой комментарий (пусто — закрыть):');
-    if (!t2) return; if (!me) return openAuth();
-    try { await api('/api/videos/' + x.id + '/comments', { method: 'POST', json: { text: t2 } }); x.comments++; cm.querySelector('small').textContent = x.comments; } catch (e) { toast(e.message); }
-  };
+  cm.onclick = () => openComments(x, cm.querySelector('small'));
   s.append(lk, cm); c.append(v, i, s); return c;
 }
 async function load(reset) {
@@ -195,6 +203,39 @@ async function load(reset) {
     next = d.next;
   } catch (e) { toast(e.message); }
 }
+
+// ----- комментарии -----
+let cur = null;
+function crow(k) {
+  const r = document.createElement('div'); r.className = 'row';
+  const t = document.createElement('div'); t.className = 't';
+  const n = document.createElement('b'); n.textContent = '@' + k.username;
+  const m = document.createElement('div'); m.textContent = k.text;
+  t.append(n, m); r.append(av(k.username, k.has_avatar), t); return r;
+}
+async function openComments(x, small) {
+  cur = { x, small }; $('cp').hidden = false;
+  const l = $('cl'); l.textContent = '';
+  try {
+    const d = await api('/api/videos/' + x.id + '/comments');
+    if (!d.comments.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Комментариев пока нет. Напиши первым!'; l.appendChild(e); }
+    d.comments.forEach((k) => l.appendChild(crow(k)));
+  } catch (e) { toast(e.message); }
+}
+async function sendComment() {
+  const t = $('ci').value.trim(); if (!t || !cur) return;
+  if (!me) return openAuth();
+  try {
+    const d = await api('/api/videos/' + cur.x.id + '/comments', { method: 'POST', json: { text: t } });
+    $('ci').value = '';
+    const l = $('cl'), e = l.querySelector('.empty'); if (e) e.remove();
+    l.prepend(crow({ username: me.username, has_avatar: me.has_avatar, text: d.text }));
+    cur.x.comments++; cur.small.textContent = cur.x.comments;
+  } catch (e) { toast(e.message); }
+}
+$('cx').onclick = () => { $('cp').hidden = true; };
+$('cs').onclick = sendComment;
+$('ci').onkeydown = (e) => { if (e.key === 'Enter') sendComment(); };
 
 // ----- загрузка видео -----
 $('file').onchange = async () => {

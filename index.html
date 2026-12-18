@@ -51,12 +51,17 @@ nav svg.fill{fill:currentColor;stroke:none}
 #cf{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid #2a2a2a}
 #ci{flex:1;min-width:0;padding:11px;border-radius:20px;border:0;background:#2a2a2a;color:#fff;font-size:16px}
 #cs{padding:10px 16px;border:0;border-radius:20px;background:#fe2c55;color:#fff;font-weight:600}
-#find{position:absolute;top:12px;right:12px;z-index:5;background:#fe2c55;color:#fff;border:0;border-radius:18px;padding:9px 14px;font-weight:600}
+.pp{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:70px;opacity:.7;pointer-events:none}
+#top{position:absolute;top:10px;left:0;right:0;z-index:6;display:flex;justify-content:center;gap:22px;pointer-events:none}
+#top button{pointer-events:auto;background:none;border:0;color:#bbb;font-size:18px;font-weight:600;text-shadow:0 1px 4px #000;padding:6px}
+#top button.act{color:#fff;font-weight:800}
+#snd{position:absolute;top:56px;left:12px;z-index:5;background:#000a;padding:6px 10px;border-radius:12px;font-size:13px}
+#find{position:absolute;top:56px;right:12px;z-index:5;background:#fe2c55;color:#fff;border:0;border-radius:18px;padding:9px 14px;font-weight:600}
 </style>
 </head>
 <body>
 <main id="main">
-  <div id="feedv" class="view" style="overflow:hidden"><div id="feed"></div><button id="find" hidden>Найти людей</button></div>
+  <div id="feedv" class="view" style="overflow:hidden"><div id="feed"></div><div id="top"><button data-m="friends">Подписки</button><button data-m="home" class="act">Рекомендации</button></div><div id="snd" hidden>🔇 Нажми на видео, чтобы включить звук</div><button id="find" hidden>Найти людей</button></div>
   <div id="inboxv" class="view" hidden></div>
   <div id="mev" class="view" hidden></div>
   <div id="peoplev" class="view" hidden></div>
@@ -159,24 +164,45 @@ function setTab(t) {
   tab = t;
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('act', b.dataset.t === t));
   ['feedv', 'inboxv', 'mev', 'peoplev'].forEach((v) => $(v).hidden = true);
-  if (t === 'home' || t === 'friends') { mode = t; $('feedv').hidden = false; $('find').hidden = t !== 'friends'; next = null; load(true); }
+  if (t === 'home') { $('feedv').hidden = false; setMode(me ? mode : 'home'); }
+  if (t === 'friends') { $('peoplev').hidden = false; loadPeople(); }
   if (t === 'inbox') { $('inboxv').hidden = false; loadInbox(); }
   if (t === 'me') { $('mev').hidden = false; loadMe(); }
 }
 document.querySelectorAll('nav button').forEach((b) => b.onclick = () => setTab(b.dataset.t));
-$('find').onclick = () => { $('feedv').hidden = true; $('peoplev').hidden = false; loadPeople(); };
+$('find').onclick = () => setTab('friends');
+function setMode(m) {
+  if (m === 'friends' && !me) return openAuth();
+  mode = m;
+  document.querySelectorAll('#top button').forEach((b) => b.classList.toggle('act', b.dataset.m === m));
+  $('find').hidden = m !== 'friends'; next = null; load(true);
+}
+document.querySelectorAll('#top button').forEach((b) => b.onclick = () => setMode(b.dataset.m));
 
 // ----- лента -----
+let sound = true;
+function setSound(on) {
+  sound = on; $('snd').hidden = on;
+  document.querySelectorAll('#feed video').forEach((x) => { x.muted = !on; });
+}
+// Пробуем играть со звуком; если браузер не даёт, играем без звука и просим нажать
+function playV(v) {
+  v.muted = !sound;
+  const p = v.play();
+  if (p) p.catch(() => { sound = false; v.muted = true; $('snd').hidden = false; v.play().catch(() => {}); });
+}
 const feed = $('feed');
 const io = new IntersectionObserver((es) => es.forEach((e) => {
   const v = e.target.querySelector('video');
-  if (e.isIntersecting) { v.play().catch(() => {}); if (e.target === feed.lastElementChild && next) load(); } else v.pause();
+  if (e.isIntersecting) { playV(v); if (e.target === feed.lastElementChild && next) load(); } else v.pause();
 }), { threshold: 0.7 });
 
 function card(x) {
   const c = document.createElement('div'); c.className = 'card';
-  const v = document.createElement('video'); v.src = x.url; v.loop = true; v.muted = true; v.playsInline = true; v.preload = 'metadata';
-  v.onclick = () => { v.muted = !v.muted; };
+  const v = document.createElement('video'); v.src = x.url; v.loop = true; v.muted = !sound; v.playsInline = true; v.preload = 'metadata';
+  v.onclick = () => { if (v.paused) playV(v); else if (v.muted) setSound(true); else v.pause(); };
+  const pp = document.createElement('div'); pp.className = 'pp'; pp.textContent = '▶'; pp.hidden = true;
+  v.onplay = () => { pp.hidden = true; }; v.onpause = () => { pp.hidden = false; };
   const i = document.createElement('div'); i.className = 'info';
   const t = document.createElement('div'); const n = document.createElement('b'); n.textContent = '@' + x.username;
   const cap = document.createElement('div'); cap.textContent = x.caption; t.append(n, cap);
@@ -190,7 +216,7 @@ function card(x) {
   };
   const cm = document.createElement('button'); cm.innerHTML = '💬<small></small>'; cm.querySelector('small').textContent = x.comments;
   cm.onclick = () => openComments(x, cm.querySelector('small'));
-  s.append(lk, cm); c.append(v, i, s); return c;
+  s.append(lk, cm); c.append(v, pp, i, s); return c;
 }
 async function load(reset) {
   if (!reset && next === null) return;
@@ -281,7 +307,6 @@ $('pf').addEventListener('change', () => { if (tab === 'me') setTimeout(loadMe, 
 // ----- люди -----
 async function loadPeople() {
   const v = $('peoplev'); v.textContent = '';
-  const back = document.createElement('div'); back.className = 'row'; back.textContent = '← Назад'; back.onclick = () => setTab('friends'); v.appendChild(back);
   try {
     const d = await api('/api/users');
     if (!d.users.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Других людей пока нет'; v.appendChild(e); }

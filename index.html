@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Клип</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:#000;color:#fff;font-family:system-ui,sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column}
+#main{flex:1;min-height:0;position:relative}
+.view{position:absolute;inset:0;overflow-y:auto}
+#feed{height:100%;overflow-y:scroll;scroll-snap-type:y mandatory}
+.card{height:100%;scroll-snap-align:start;position:relative}
+.card video{width:100%;height:100%;object-fit:contain;background:#000}
+.info{position:absolute;left:14px;bottom:20px;right:90px;text-shadow:0 1px 4px #000;display:flex;gap:10px;align-items:center}
+.side{position:absolute;right:10px;bottom:70px;display:flex;flex-direction:column;gap:18px}
+.side button{background:none;border:0;color:#fff;font-size:30px;text-shadow:0 1px 4px #000}
+.side small{display:block;font-size:13px}
+.on{color:#fe2c55!important}
+.av{width:40px;height:40px;border-radius:50%;background:#444 center/cover;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.av.big{width:100px;height:100px;font-size:40px}
+.empty{height:100%;display:flex;align-items:center;justify-content:center;color:#aaa;text-align:center;padding:24px}
+nav{display:flex;align-items:center;justify-content:space-around;background:#000;border-top:1px solid #222;padding:6px 0 calc(6px + env(safe-area-inset-bottom,0px))}
+nav button{background:none;border:0;color:#888;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;position:relative;min-width:60px}
+nav button.act{color:#fff;font-weight:700}
+nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+nav svg.fill{fill:currentColor;stroke:none}
+#plus{width:52px;height:34px;border-radius:9px;background:#ddd;color:#111;font-size:26px;font-weight:300;min-width:0;box-shadow:-4px 0 #20d5ec,4px 0 #fe2c55;justify-content:center}
+.badge{position:absolute;top:-4px;right:8px;background:#fe2c55;color:#fff;border-radius:10px;min-width:18px;height:18px;font-size:12px;line-height:18px;text-align:center;font-weight:700}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;z-index:20;background:#333e;padding:8px 14px;border-radius:12px}
+#auth{position:fixed;inset:0;background:#000;z-index:10;display:flex;align-items:center;justify-content:center}
+.box{width:min(320px,86%);display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center}
+.box input{width:100%;box-sizing:border-box;padding:13px;border-radius:8px;border:1px solid #333;background:#161616;color:#fff;font-size:16px}
+.btn{width:100%;padding:13px;border:0;border-radius:8px;background:#fe2c55;color:#fff;font-size:16px;font-weight:600}
+.btn.g{background:#2a2a2a}
+.link{color:#8ab;font-size:14px}
+#close{position:absolute;top:14px;right:16px;background:none;border:0;color:#fff;font-size:26px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #151515}
+.row .t{flex:1;text-align:left}
+.row button{padding:7px 14px;border-radius:6px;border:0;background:#fe2c55;color:#fff;font-weight:600}
+.row button.g{background:#2a2a2a}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+.grid video{width:100%;aspect-ratio:9/16;object-fit:cover;background:#111}
+.ph{display:flex;flex-direction:column;align-items:center;gap:8px;padding:24px 16px}
+#find{position:absolute;top:12px;right:12px;z-index:5;background:#fe2c55;color:#fff;border:0;border-radius:18px;padding:9px 14px;font-weight:600}
+</style>
+</head>
+<body>
+<main id="main">
+  <div id="feedv" class="view" style="overflow:hidden"><div id="feed"></div><button id="find" hidden>Найти людей</button></div>
+  <div id="inboxv" class="view" hidden></div>
+  <div id="mev" class="view" hidden></div>
+  <div id="peoplev" class="view" hidden></div>
+</main>
+<nav>
+  <button data-t="home"><svg class="fill" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Главная</button>
+  <button data-t="friends"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6"/><circle cx="17" cy="9" r="2.5"/></svg>Друзья</button>
+  <button id="plus" data-t="add">+</button>
+  <button data-t="inbox"><svg viewBox="0 0 24 24"><path d="M4 4h16v12H11l-4 4v-4H4z"/><path d="M9 10h6"/></svg>Входящие<span class="badge" id="badge" hidden></span></button>
+  <button data-t="me"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/></svg>Профиль</button>
+</nav>
+<div id="toast" hidden></div>
+<input id="file" type="file" accept="video/*" hidden>
+<input id="pf" type="file" accept="image/*" hidden>
+
+<div id="auth" hidden>
+  <button id="close">✕</button>
+  <div class="box" id="s1">
+    <h2 id="atitle"></h2>
+    <input id="nick" placeholder="Ник (латиница, 3–20)" autocapitalize="none" autocomplete="username">
+    <input id="pw" type="password" placeholder="Пароль (минимум 6)" autocomplete="current-password">
+    <button class="btn" id="go"></button>
+    <div class="link" id="sw"></div>
+  </div>
+  <div class="box" id="s2" hidden>
+    <h2>Добавь аватарку</h2>
+    <div class="av big" id="prev"></div>
+    <button class="btn g" id="pick">Выбрать фото</button>
+    <button class="btn" id="done">Готово</button>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let token = localStorage.getItem('token') || '', me = null, next = null, mode = 'home', tab = 'home', gen = 0, avv = Date.now(), reg = false;
+const toast = (t) => { const e = $('toast'); e.textContent = t; e.hidden = false; setTimeout(() => e.hidden = true, 2500); };
+
+async function api(p, o = {}) {
+  o.headers = Object.assign({}, o.headers, token ? { Authorization: 'Bearer ' + token } : {});
+  if (o.json) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(o.json); }
+  const r = await fetch(p, o);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Ошибка');
+  return d;
+}
+function av(name, has, big) {
+  const d = document.createElement('div'); d.className = 'av' + (big ? ' big' : '');
+  if (has) d.style.backgroundImage = 'url(/a/' + encodeURIComponent(name) + '?v=' + avv + ')'; else d.textContent = name[0].toUpperCase();
+  return d;
+}
+async function refreshMe() {
+  if (!token) return;
+  try { me = await api('/api/me'); } catch (e) { token = ''; me = null; localStorage.removeItem('token'); }
+  const b = $('badge'); b.hidden = !(me && me.unread > 0); if (me) b.textContent = me.unread;
+}
+
+// ----- вход и регистрация -----
+function authMode(r) {
+  reg = r; $('atitle').textContent = r ? 'Регистрация' : 'Вход';
+  $('go').textContent = r ? 'Далее' : 'Войти';
+  $('sw').textContent = r ? 'Уже есть аккаунт? Войти' : 'Нет аккаунта? Зарегистрироваться';
+}
+function openAuth() { authMode(false); $('s1').hidden = false; $('s2').hidden = true; $('auth').hidden = false; }
+$('sw').onclick = () => authMode(!reg);
+$('close').onclick = () => { $('auth').hidden = true; };
+$('go').onclick = async () => {
+  try {
+    const d = await api(reg ? '/api/register' : '/api/login', { method: 'POST', json: { username: $('nick').value.trim(), password: $('pw').value } });
+    token = d.token; localStorage.setItem('token', token); await refreshMe();
+    if (reg) { $('s1').hidden = true; $('s2').hidden = false; $('prev').replaceWith(Object.assign(av(me.username, false, true), { id: 'prev' })); }
+    else { $('auth').hidden = true; setTab('home'); }
+  } catch (e) { toast(e.message); }
+};
+$('pick').onclick = () => $('pf').click();
+$('pf').onchange = async () => {
+  const f = $('pf').files[0]; $('pf').value = ''; if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f), s = Math.min(bmp.width, bmp.height), c = document.createElement('canvas');
+    c.width = c.height = 256;
+    c.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, 256, 256);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+    const fd = new FormData(); fd.append('avatar', blob, 'a.jpg');
+    await api('/api/avatar', { method: 'POST', body: fd });
+    avv = Date.now(); await refreshMe();
+    $('prev').replaceWith(Object.assign(av(me.username, true, true), { id: 'prev' }));
+  } catch (e) { toast(e.message); }
+};
+$('done').onclick = () => { $('auth').hidden = true; setTab('home'); };
+
+// ----- вкладки -----
+const guarded = ['friends', 'add', 'inbox', 'me'];
+function setTab(t) {
+  if (guarded.includes(t) && !me) return openAuth();
+  if (t === 'add') return $('file').click();
+  tab = t;
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('act', b.dataset.t === t));
+  ['feedv', 'inboxv', 'mev', 'peoplev'].forEach((v) => $(v).hidden = true);
+  if (t === 'home' || t === 'friends') { mode = t; $('feedv').hidden = false; $('find').hidden = t !== 'friends'; next = null; load(true); }
+  if (t === 'inbox') { $('inboxv').hidden = false; loadInbox(); }
+  if (t === 'me') { $('mev').hidden = false; loadMe(); }
+}
+document.querySelectorAll('nav button').forEach((b) => b.onclick = () => setTab(b.dataset.t));
+$('find').onclick = () => { $('feedv').hidden = true; $('peoplev').hidden = false; loadPeople(); };
+
+// ----- лента -----
+const feed = $('feed');
+const io = new IntersectionObserver((es) => es.forEach((e) => {
+  const v = e.target.querySelector('video');
+  if (e.isIntersecting) { v.play().catch(() => {}); if (e.target === feed.lastElementChild && next) load(); } else v.pause();
+}), { threshold: 0.7 });
+
+function card(x) {
+  const c = document.createElement('div'); c.className = 'card';
+  const v = document.createElement('video'); v.src = x.url; v.loop = true; v.muted = true; v.playsInline = true; v.preload = 'metadata';
+  v.onclick = () => { v.muted = !v.muted; };
+  const i = document.createElement('div'); i.className = 'info';
+  const t = document.createElement('div'); const n = document.createElement('b'); n.textContent = '@' + x.username;
+  const cap = document.createElement('div'); cap.textContent = x.caption; t.append(n, cap);
+  i.append(av(x.username, x.has_avatar), t);
+  const s = document.createElement('div'); s.className = 'side';
+  const lk = document.createElement('button'); lk.innerHTML = '♥<small></small>';
+  const setL = () => { lk.classList.toggle('on', x.liked); lk.querySelector('small').textContent = x.likes; }; setL();
+  lk.onclick = async () => {
+    if (!me) return openAuth();
+    try { const d = await api('/api/videos/' + x.id + '/like', { method: 'POST' }); x.liked = d.liked; x.likes = d.likes; setL(); } catch (e) { toast(e.message); }
+  };
+  const cm = document.createElement('button'); cm.innerHTML = '💬<small></small>'; cm.querySelector('small').textContent = x.comments;
+  cm.onclick = async () => {
+    const d = await api('/api/videos/' + x.id + '/comments');
+    const t2 = prompt((d.comments.slice(0, 10).map((k) => k.username + ': ' + k.text).join('\n') || 'Комментариев пока нет') + '\n\nТвой комментарий (пусто — закрыть):');
+    if (!t2) return; if (!me) return openAuth();
+    try { await api('/api/videos/' + x.id + '/comments', { method: 'POST', json: { text: t2 } }); x.comments++; cm.querySelector('small').textContent = x.comments; } catch (e) { toast(e.message); }
+  };
+  s.append(lk, cm); c.append(v, i, s); return c;
+}
+async function load(reset) {
+  if (!reset && next === null) return;
+  const my = ++gen;
+  try {
+    const d = await api('/api/feed?limit=8' + (next && !reset ? '&before=' + next : '') + (mode === 'friends' ? '&friends=1' : ''));
+    if (my !== gen) return;
+    if (reset) { feed.textContent = ''; if (!d.videos.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = mode === 'friends' ? 'Тут видео тех, на кого ты подписан. Нажми «Найти людей».' : 'Пока нет видео. Нажми ＋ и загрузи первое!'; feed.appendChild(e); } }
+    d.videos.forEach((x) => { const c = card(x); feed.appendChild(c); io.observe(c); });
+    next = d.next;
+  } catch (e) { toast(e.message); }
+}
+
+// ----- загрузка видео -----
+$('file').onchange = async () => {
+  const f = $('file').files[0]; $('file').value = ''; if (!f) return;
+  const fd = new FormData(); fd.append('video', f); fd.append('caption', prompt('Подпись к видео') || '');
+  toast('Загружаю…');
+  try { await api('/api/videos', { method: 'POST', body: fd }); toast('Готово!'); setTab('home'); } catch (e) { toast(e.message); }
+};
+
+// ----- входящие -----
+async function loadInbox() {
+  const v = $('inboxv'); v.textContent = '';
+  try {
+    const d = await api('/api/inbox'); await refreshMe();
+    if (!d.items.length) { v.innerHTML = '<div class="empty">Пока ничего нового</div>'; return; }
+    d.items.forEach((x) => {
+      const r = document.createElement('div'); r.className = 'row';
+      const t = document.createElement('div'); t.className = 't';
+      t.textContent = x.type === 'like' ? '@' + x.username + ' поставил(а) лайк твоему видео' : '@' + x.username + ': ' + x.text;
+      r.append(av(x.username, false), t); v.appendChild(r);
+    });
+  } catch (e) { toast(e.message); }
+}
+
+// ----- профиль -----
+async function loadMe() {
+  const v = $('mev'); v.textContent = '';
+  try {
+    const d = await api('/api/users/' + encodeURIComponent(me.username));
+    const h = document.createElement('div'); h.className = 'ph';
+    const n = document.createElement('b'); n.textContent = '@' + me.username;
+    const pb = document.createElement('button'); pb.className = 'btn g'; pb.textContent = 'Сменить фото'; pb.onclick = () => $('pf').click();
+    const ob = document.createElement('button'); ob.className = 'btn g'; ob.textContent = 'Выйти';
+    ob.onclick = () => { localStorage.removeItem('token'); token = ''; me = null; $('badge').hidden = true; setTab('home'); };
+    h.append(av(me.username, me.has_avatar, true), n, pb, ob); v.appendChild(h);
+    const g = document.createElement('div'); g.className = 'grid';
+    d.videos.forEach((x) => { const vi = document.createElement('video'); vi.src = x.url; vi.muted = true; vi.playsInline = true; vi.preload = 'metadata'; vi.onclick = () => (vi.paused ? vi.play() : vi.pause()); g.appendChild(vi); });
+    v.appendChild(g);
+  } catch (e) { toast(e.message); }
+}
+$('pf').addEventListener('change', () => { if (tab === 'me') setTimeout(loadMe, 1500); });
+
+// ----- люди -----
+async function loadPeople() {
+  const v = $('peoplev'); v.textContent = '';
+  const back = document.createElement('div'); back.className = 'row'; back.textContent = '← Назад'; back.onclick = () => setTab('friends'); v.appendChild(back);
+  try {
+    const d = await api('/api/users');
+    if (!d.users.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Других людей пока нет'; v.appendChild(e); }
+    d.users.forEach((u) => {
+      const r = document.createElement('div'); r.className = 'row';
+      const t = document.createElement('div'); t.className = 't'; t.textContent = '@' + u.username;
+      const b = document.createElement('button');
+      const set = () => { b.textContent = u.following ? 'Вы подписаны' : 'Подписаться'; b.className = u.following ? 'g' : ''; }; set();
+      b.onclick = async () => { try { const x = await api('/api/users/' + encodeURIComponent(u.username) + '/follow', { method: 'POST' }); u.following = x.following; set(); } catch (e) { toast(e.message); } };
+      r.append(av(u.username, u.has_avatar), t, b); v.appendChild(r);
+    });
+  } catch (e) { toast(e.message); }
+}
+
+(async () => { await refreshMe(); setTab('home'); })();
+</script>
+</body>
+</html>

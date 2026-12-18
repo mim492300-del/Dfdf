@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <title>Клип</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <style>
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;background:#000;color:#fff;font-family:system-ui,sans-serif;overflow:hidden}
@@ -52,15 +56,15 @@ nav svg.fill{fill:currentColor;stroke:none}
 #ci{flex:1;min-width:0;padding:11px;border-radius:20px;border:0;background:#2a2a2a;color:#fff;font-size:16px}
 #cs{padding:10px 16px;border:0;border-radius:20px;background:#fe2c55;color:#fff;font-weight:600}
 .pp{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:70px;opacity:.7;pointer-events:none}
-#top{position:absolute;top:10px;left:0;right:0;z-index:6;display:flex;justify-content:center;gap:22px;pointer-events:none}
+#top{position:absolute;top:max(env(safe-area-inset-top,0px),30px);left:0;right:0;z-index:6;display:flex;justify-content:center;gap:22px;pointer-events:none}
 #top button{pointer-events:auto;background:none;border:0;color:#bbb;font-size:18px;font-weight:600;text-shadow:0 1px 4px #000;padding:6px}
 #top button.act{color:#fff;font-weight:800}
 .side{align-items:center}
 .sav{position:relative;width:48px;height:48px;margin-bottom:12px}
 .sav .av{width:48px;height:48px;border:2px solid #fff;box-sizing:border-box}
 .fb{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);width:22px;height:22px;border-radius:50%;background:#fe2c55;color:#fff;font-size:18px;line-height:22px;text-align:center;font-weight:700}
-#snd{position:absolute;top:56px;left:12px;z-index:5;background:#000a;padding:6px 10px;border-radius:12px;font-size:13px}
-#find{position:absolute;top:56px;right:12px;z-index:5;background:#fe2c55;color:#fff;border:0;border-radius:18px;padding:9px 14px;font-weight:600}
+#snd{position:absolute;top:calc(max(env(safe-area-inset-top,0px),30px) + 44px);left:12px;z-index:5;background:#000a;padding:6px 10px;border-radius:12px;font-size:13px}
+#find{position:absolute;top:calc(max(env(safe-area-inset-top,0px),30px) + 44px);right:12px;z-index:5;background:#fe2c55;color:#fff;border:0;border-radius:18px;padding:9px 14px;font-weight:600}
 </style>
 </head>
 <body>
@@ -204,6 +208,7 @@ const io = new IntersectionObserver((es) => es.forEach((e) => {
 function card(x) {
   const c = document.createElement('div'); c.className = 'card';
   const v = document.createElement('video'); v.src = x.url; v.loop = true; v.muted = !sound; v.playsInline = true; v.preload = 'metadata';
+  v.onloadedmetadata = () => { if (v.videoWidth / v.videoHeight < 0.9) v.style.objectFit = 'cover'; };
   v.onclick = () => { if (v.paused) playV(v); else if (v.muted) setSound(true); else v.pause(); };
   const pp = document.createElement('div'); pp.className = 'pp'; pp.textContent = '▶'; pp.hidden = true;
   v.onplay = () => { pp.hidden = true; }; v.onpause = () => { pp.hidden = false; };
@@ -338,6 +343,7 @@ async function loadPeople() {
   } catch (e) { toast(e.message); }
 }
 
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 (async () => { await refreshMe(); setTab('home'); })();
 </script>
 </body>

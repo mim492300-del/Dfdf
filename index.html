@@ -55,6 +55,10 @@ nav svg.fill{fill:currentColor;stroke:none}
 #top{position:absolute;top:10px;left:0;right:0;z-index:6;display:flex;justify-content:center;gap:22px;pointer-events:none}
 #top button{pointer-events:auto;background:none;border:0;color:#bbb;font-size:18px;font-weight:600;text-shadow:0 1px 4px #000;padding:6px}
 #top button.act{color:#fff;font-weight:800}
+.side{align-items:center}
+.sav{position:relative;width:48px;height:48px;margin-bottom:12px}
+.sav .av{width:48px;height:48px;border:2px solid #fff;box-sizing:border-box}
+.fb{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);width:22px;height:22px;border-radius:50%;background:#fe2c55;color:#fff;font-size:18px;line-height:22px;text-align:center;font-weight:700}
 #snd{position:absolute;top:56px;left:12px;z-index:5;background:#000a;padding:6px 10px;border-radius:12px;font-size:13px}
 #find{position:absolute;top:56px;right:12px;z-index:5;background:#fe2c55;color:#fff;border:0;border-radius:18px;padding:9px 14px;font-weight:600}
 </style>
@@ -206,8 +210,21 @@ function card(x) {
   const i = document.createElement('div'); i.className = 'info';
   const t = document.createElement('div'); const n = document.createElement('b'); n.textContent = '@' + x.username;
   const cap = document.createElement('div'); cap.textContent = x.caption; t.append(n, cap);
-  i.append(av(x.username, x.has_avatar), t);
+  i.append(t);
   const s = document.createElement('div'); s.className = 'side';
+  const sav = document.createElement('div'); sav.className = 'sav'; sav.appendChild(av(x.username, x.has_avatar));
+  if (!(me && me.username === x.username) && !x.following) {
+    const fb = document.createElement('div'); fb.className = 'fb'; fb.dataset.u = x.username; fb.textContent = '+';
+    fb.onclick = async () => {
+      if (!me) return openAuth();
+      try {
+        const d = await api('/api/users/' + encodeURIComponent(x.username) + '/follow', { method: 'POST' });
+        if (d.following) document.querySelectorAll('.fb').forEach((e) => { if (e.dataset.u === x.username) e.hidden = true; });
+      } catch (err) { toast(err.message); }
+    };
+    sav.appendChild(fb);
+  }
+  s.appendChild(sav);
   const lk = document.createElement('button'); lk.innerHTML = '♥<small></small>';
   const setL = () => { lk.classList.toggle('on', x.liked); lk.querySelector('small').textContent = x.likes; }; setL();
   lk.onclick = async () => {

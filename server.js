@@ -110,7 +110,8 @@ const VIDEO_SELECT = `
 SELECT v.id, v.caption, ('/v/' || v.id) AS url, u.username, (u.avatar IS NOT NULL) AS has_avatar,
   (SELECT COUNT(*) FROM likes l WHERE l.video_id = v.id)::int AS likes,
   (SELECT COUNT(*) FROM comments c WHERE c.video_id = v.id)::int AS comments,
-  EXISTS(SELECT 1 FROM likes l WHERE l.video_id = v.id AND l.user_id = $1) AS liked
+  EXISTS(SELECT 1 FROM likes l WHERE l.video_id = v.id AND l.user_id = $1) AS liked,
+  EXISTS(SELECT 1 FROM follows f WHERE f.follower = $1 AND f.followee = v.user_id) AS following
 FROM videos v JOIN users u ON u.id = v.user_id`;
 
 app.get('/api/feed', auth(false), wrap(async (req, res) => {

@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS messages(
 );
 CREATE INDEX IF NOT EXISTS messages_to_idx ON messages(to_id, is_read);
 CREATE INDEX IF NOT EXISTS messages_pair_idx ON messages(from_id, to_id);
+ALTER TABLE videos ADD COLUMN IF NOT EXISTS views INT NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar BYTEA;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_mime TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS inbox_seen BIGINT NOT NULL DEFAULT 0;
@@ -117,7 +118,7 @@ app.post('/api/login', wrap(async (req, res) => {
 
 // --- Лента ---
 const VIDEO_SELECT = `
-SELECT v.id, v.caption, ('/v/' || v.id) AS url, u.username, (u.avatar IS NOT NULL) AS has_avatar,
+SELECT v.id, v.caption, v.views, ('/v/' || v.id) AS url, u.username, (u.avatar IS NOT NULL) AS has_avatar,
   (SELECT COUNT(*) FROM likes l WHERE l.video_id = v.id)::int AS likes,
   (SELECT COUNT(*) FROM comments c WHERE c.video_id = v.id)::int AS comments,
   EXISTS(SELECT 1 FROM likes l WHERE l.video_id = v.id AND l.user_id = $1) AS liked,
@@ -139,7 +140,25 @@ app.get('/api/users/:username', auth(false), wrap(async (req, res) => {
   if (!u) return res.status(404).json({ error: 'Не найден' });
   const me = req.user ? req.user.id : 0;
   const r = await q(`${VIDEO_SELECT} WHERE v.user_id = $2 ORDER BY v.id DESC LIMIT 50`, [me, u.id]);
-  res.json({ user: u, videos: r.rows });
+  const st = (await q(`SELECT
+    (SELECT COUNT(*) FROM follows WHERE followee = $1)::int AS followers,
+    (SELECT COUNT(*) FROM follows WHERE follower = $1)::int AS following,
+    (SELECT COUNT(*) FROM likes l JOIN videos v ON v.id = l.video_id WHERE v.user_id = $1)::int AS likes,
+    (SELECT (avatar IS NOT NULL) FROM users WHERE id = $1) AS has_avatar`, [u.id])).rows[0];
+  res.json({ user: { ...u, ...st }, videos: r.rows });
+}));
+
+// --- Просмотры: один зритель считается один раз в час на видео ---
+const viewSeen = new Map();
+app.post('/api/videos/:id/view', auth(false), wrap(async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (!id) return res.sendStatus(400);
+  const key = (req.user ? 'u' + req.user.id : 'i' + req.ip) + ':' + id, now = Date.now();
+  if (viewSeen.size > 50000) viewSeen.clear();
+  if (viewSeen.has(key) && now - viewSeen.get(key) < 3600000) return res.json({ ok: true });
+  viewSeen.set(key, now);
+  await q('UPDATE videos SET views = views + 1 WHERE id = $1', [id]);
+  res.json({ ok: true });
 }));
 
 // --- Раздача видео из базы (с поддержкой перемотки, Range) ---

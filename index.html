@@ -82,6 +82,24 @@ nav svg.fill{fill:currentColor;stroke:none}
 #cmf{display:flex;gap:8px;padding:10px 12px 10px;border-top:1px solid #2a2a2a}
 #cmi{flex:1;min-width:0;padding:11px;border-radius:20px;border:0;background:#2a2a2a;color:#fff;font-size:16px}
 #cms{padding:10px 16px;border:0;border-radius:20px;background:#fe2c55;color:#fff;font-weight:600}
+.pro{padding:20px 16px 8px}
+.pro .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pro .nm{font-size:30px;font-weight:800;word-break:break-word;min-width:0}
+.pro .avw{position:relative;flex:none}
+.pro .av.big{width:110px;height:110px;font-size:46px}
+.pro .plus{position:absolute;right:-2px;bottom:-2px;width:34px;height:34px;border-radius:50%;background:#20d5ec;color:#fff;border:3px solid #000;font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
+.stats{display:flex;gap:30px;margin:18px 0 14px}
+.stats div{display:flex;flex-direction:column}
+.stats b{font-size:26px}
+.stats span{color:#999;font-size:15px}
+.pbtns{display:flex;gap:10px;margin-bottom:6px}
+.pbtns button{flex:1;padding:11px;border:0;border-radius:10px;background:#2a2a2a;color:#fff;font-weight:600}
+.ptab{display:flex;border-bottom:1px solid #222;margin-top:10px}
+.ptab div{padding:8px 26px;border-bottom:2px solid #fff;font-size:22px}
+#mev .empty{height:auto;padding:40px 24px}
+.tile{position:relative;aspect-ratio:3/4;background:#111;overflow:hidden}
+.tile video{width:100%;height:100%;aspect-ratio:auto;object-fit:cover;display:block}
+.tile .vw{position:absolute;left:6px;bottom:6px;font-weight:700;font-size:15px;text-shadow:0 1px 3px #000a;pointer-events:none}
 </style>
 </head>
 <body>
@@ -232,13 +250,19 @@ const io = new IntersectionObserver((es) => es.forEach((e) => {
   if (e.isIntersecting) { playV(v); if (e.target === feed.lastElementChild && next) load(); } else v.pause();
 }), { threshold: 0.7 });
 
+const viewed = new Set();
+function countView(id) {
+  if (viewed.has(id)) return;
+  viewed.add(id);
+  api('/api/videos/' + id + '/view', { method: 'POST' }).catch(() => {});
+}
 function card(x) {
   const c = document.createElement('div'); c.className = 'card';
   const v = document.createElement('video'); v.src = x.url; v.loop = true; v.muted = !sound; v.playsInline = true; v.preload = 'metadata';
   v.onloadedmetadata = () => { if (v.videoWidth / v.videoHeight < 0.9) v.style.objectFit = 'cover'; };
   v.onclick = () => { if (v.paused) playV(v); else if (v.muted) setSound(true); else v.pause(); };
   const pp = document.createElement('div'); pp.className = 'pp'; pp.textContent = '▶'; pp.hidden = true;
-  v.onplay = () => { pp.hidden = true; }; v.onpause = () => { pp.hidden = false; };
+  v.onplay = () => { pp.hidden = true; countView(x.id); }; v.onpause = () => { pp.hidden = false; };
   const i = document.createElement('div'); i.className = 'info';
   const t = document.createElement('div'); const n = document.createElement('b'); n.textContent = '@' + x.username;
   const cap = document.createElement('div'); cap.textContent = x.caption; t.append(n, cap);
@@ -399,18 +423,40 @@ $('cms').onclick = sendDm;
 $('cmi').onkeydown = (e) => { if (e.key === 'Enter') sendDm(); };
 
 // ----- профиль -----
+const fmtN = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : n >= 1e3 ? (n / 1e3).toFixed(1).replace('.', ',') + 'K' : String(n);
 async function loadMe() {
   const v = $('mev'); v.textContent = '';
   try {
     const d = await api('/api/users/' + encodeURIComponent(me.username));
-    const h = document.createElement('div'); h.className = 'ph';
-    const n = document.createElement('b'); n.textContent = '@' + me.username;
-    const pb = document.createElement('button'); pb.className = 'btn g'; pb.textContent = 'Сменить фото'; pb.onclick = () => $('pf').click();
-    const ob = document.createElement('button'); ob.className = 'btn g'; ob.textContent = 'Выйти';
+    const u = d.user;
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    const pro = el('div', 'pro');
+    const top = el('div', 'top');
+    top.appendChild(el('div', 'nm', me.username));
+    const avw = el('div', 'avw'); avw.appendChild(av(me.username, me.has_avatar, true));
+    const plus = el('button', 'plus', '+'); plus.setAttribute('aria-label', 'Сменить фото'); plus.onclick = () => $('pf').click();
+    avw.appendChild(plus); top.appendChild(avw); pro.appendChild(top);
+    const stats = el('div', 'stats');
+    [[u.following, 'Подписки'], [u.followers, 'Подписчиков'], [u.likes, 'Лайки']].forEach(([n, t]) => {
+      const c = el('div'); c.append(el('b', '', fmtN(n)), el('span', '', t)); stats.appendChild(c);
+    });
+    pro.appendChild(stats);
+    const btns = el('div', 'pbtns');
+    const pb = el('button', '', 'Сменить фото'); pb.onclick = () => $('pf').click();
+    const ob = el('button', '', 'Выйти');
     ob.onclick = () => { localStorage.removeItem('token'); token = ''; me = null; $('badge').hidden = true; setTab('home'); };
-    h.append(av(me.username, me.has_avatar, true), n, pb, ob); v.appendChild(h);
-    const g = document.createElement('div'); g.className = 'grid';
-    d.videos.forEach((x) => { const vi = document.createElement('video'); vi.src = x.url; vi.muted = true; vi.playsInline = true; vi.preload = 'metadata'; vi.onclick = () => (vi.paused ? vi.play() : vi.pause()); g.appendChild(vi); });
+    btns.append(pb, ob); pro.appendChild(btns);
+    const tab1 = el('div', 'ptab'); tab1.appendChild(el('div', '', '▦')); pro.appendChild(tab1);
+    v.appendChild(pro);
+    const g = el('div', 'grid');
+    if (!d.videos.length) g.className = '', g.appendChild(el('div', 'empty', 'Публикаций пока нет'));
+    d.videos.forEach((x) => {
+      const t = el('div', 'tile');
+      const vi = document.createElement('video'); vi.src = x.url; vi.muted = true; vi.playsInline = true; vi.preload = 'metadata';
+      vi.onclick = () => (vi.paused ? vi.play() : vi.pause());
+      t.append(vi, el('div', 'vw', '▷ ' + fmtN(x.views || 0)));
+      g.appendChild(t);
+    });
     v.appendChild(g);
   } catch (e) { toast(e.message); }
 }
